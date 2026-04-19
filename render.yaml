@@ -1,0 +1,9 @@
+# Deploy from repository root (not Server/) so GWRA_MapData.json is included.
+# In the Render dashboard: Root Directory must be empty / "." — not "src".
+services:
+  - type: web
+    name: whatsapp-gwra-api
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start

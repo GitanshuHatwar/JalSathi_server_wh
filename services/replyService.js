@@ -1,5 +1,18 @@
-const { lookupGwra, formatGwraResult, wantsNarrative, hitToDataPayload } = require("./gwraLookup");
+const {
+    lookupGwra,
+    formatGwraResult,
+    wantsNarrative,
+    hitToDataPayload,
+    isGwraDatasetAvailable,
+} = require("./gwraLookup");
 const { answerUserQuery, answerWithGroundwaterContext } = require("./geminiService");
+
+/** User expects GWRA-style facts; avoid Gemini guessing when the dataset is missing on the host. */
+function looksLikeGroundwaterFactQuery(text) {
+    return /\b(ground\s*water|groundwater|gwra|recharge|extraction|water\s*level|aquifer|bore\s*well|stage\s+of\s+gw)\b/i.test(
+        text
+    );
+}
 
 /**
  * GWRA in-memory lookup first. Narrative questions get Gemini with only matched facts.
@@ -25,6 +38,13 @@ async function getChatReply(userMessage) {
             }
         }
         return formatGwraResult(hit);
+    }
+
+    if (!isGwraDatasetAvailable() && looksLikeGroundwaterFactQuery(text)) {
+        return (
+            "Groundwater figures are not available on this server because GWRA_MapData.json was not found at deploy time. " +
+            "Commit that file in the repo (project root or Server/data/) or set the GWRA_DATA_PATH environment variable on Render to its absolute path, then redeploy."
+        );
     }
 
     return answerUserQuery(text);

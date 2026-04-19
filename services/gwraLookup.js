@@ -13,11 +13,34 @@ const NARRATIVE_RE = /\b(why|how\s+come|explain|trend|recommend|should\s+i|opini
 
 let cache = null;
 
-function getDataPath() {
+/**
+ * Resolve the JSON file. On Render/local, cwd and repo layout can differ; the file
+ * must exist in the deployed filesystem (commit it or set GWRA_DATA_PATH).
+ */
+function resolveGwraDataPath() {
     if (process.env.GWRA_DATA_PATH) {
-        return path.resolve(process.env.GWRA_DATA_PATH);
+        const p = path.resolve(process.env.GWRA_DATA_PATH);
+        if (fs.existsSync(p)) {
+            return p;
+        }
+        console.warn("[GWRA] GWRA_DATA_PATH is set but file not found:", p);
     }
-    return path.join(__dirname, "..", "..", "GWRA_MapData.json");
+
+    const candidates = [
+        path.join(__dirname, "..", "..", "GWRA_MapData.json"),
+        path.join(__dirname, "..", "data", "GWRA_MapData.json"),
+        path.join(process.cwd(), "GWRA_MapData.json"),
+        path.join(process.cwd(), "Server", "data", "GWRA_MapData.json"),
+    ];
+
+    for (const candidate of candidates) {
+        const p = path.resolve(candidate);
+        if (fs.existsSync(p)) {
+            return p;
+        }
+    }
+
+    return null;
 }
 
 function load() {
@@ -25,7 +48,16 @@ function load() {
         return cache;
     }
     try {
-        const filePath = getDataPath();
+        const filePath = resolveGwraDataPath();
+        if (!filePath) {
+            console.error(
+                "[GWRA] GWRA_MapData.json not found. Commit it next to package root, place it at Server/data/GWRA_MapData.json, " +
+                    "or set GWRA_DATA_PATH to an absolute path on the server."
+            );
+            cache = false;
+            return false;
+        }
+        console.log("[GWRA] Loading dataset from", filePath);
         let raw = fs.readFileSync(filePath, "utf8");
         if (raw.charCodeAt(0) === 0xfeff) {
             raw = raw.slice(1);
@@ -370,11 +402,23 @@ function tryGroundwaterReply(userMessage) {
     return formatGwraResult(hit);
 }
 
+function isGwraDatasetAvailable() {
+    const d = load();
+    return Boolean(d && d !== false);
+}
+
+/** Log once at startup; safe to call multiple times. */
+function preloadGwra() {
+    load();
+}
+
 module.exports = {
     lookupGwra,
     formatGwraResult,
     tryGroundwaterReply,
-    getDataPath,
+    resolveGwraDataPath,
+    isGwraDatasetAvailable,
+    preloadGwra,
     wantsNarrative,
     hitToDataPayload,
     wantsComparisonOrMulti,
