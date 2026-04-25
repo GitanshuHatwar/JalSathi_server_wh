@@ -96,6 +96,46 @@ function wantsNarrative(text) {
     return NARRATIVE_RE.test(text);
 }
 
+function wantsRankingList(text) {
+    return /\b(top|highest|most|list|ranking|rank)\b/i.test(text);
+}
+
+function listScope(text) {
+    const t = text.toLowerCase();
+    if (/\bdistricts?\b/.test(t) || /\bblocks?\b/.test(t) || /\btehsils?\b/.test(t)) {
+        return "district";
+    }
+    if (/\bstates?\b|\buts?\b|\bunion territories\b/.test(t)) {
+        return "state";
+    }
+    return "district";
+}
+
+function topLimit(text) {
+    const m = text.match(/\btop\s*(\d{1,2})\b/i);
+    if (!m) {
+        return 10;
+    }
+    const n = Number(m[1]);
+    if (Number.isNaN(n)) {
+        return 10;
+    }
+    return Math.max(1, Math.min(20, n));
+}
+
+function metricField(focus) {
+    if (focus === "recharge") {
+        return "recharge";
+    }
+    if (focus === "extractable") {
+        return "extractable";
+    }
+    if (focus === "stage") {
+        return "stage";
+    }
+    return "extraction";
+}
+
 /**
  * @param {string} text
  * @returns {"extraction"|"extractable"|"recharge"|"stage"|"summary"}
@@ -204,8 +244,9 @@ function stateHitsOrdered(d, cq, rawText) {
  * @typedef {{ type: "ambiguous", items: Array<{ key: string, record: object }> }} AmbiguousHit
  * @typedef {{ type: "compare", items: Array<{ key: string, record: object }>, focus: string }} CompareHit
  * @typedef {{ type: "compare_state", items: Array<{ key: string, record: object }>, focus: string }} CompareStateHit
+ * @typedef {{ type: "ranked", scope: "districts"|"states", focus: string, items: Array<{ key: string, record: object }>, inState: string|null }} RankedHit
  * @param {string} userMessage
- * @returns {DistrictHit | StateHit | AmbiguousHit | CompareHit | CompareStateHit | null}
+ * @returns {DistrictHit | StateHit | AmbiguousHit | CompareHit | CompareStateHit | RankedHit | null}
  */
 function lookupGwra(userMessage) {
     const d = load();
@@ -223,6 +264,38 @@ function lookupGwra(userMessage) {
     const focus = detectMetricFocus(raw);
 
     let districts = findPrunedDistrictMatches(d, cq, statesInQuery);
+
+    if (wantsRankingList(raw)) {
+        const scope = listScope(raw);
+        const limit = topLimit(raw);
+        const field = metricField(focus);
+        if (scope === "district") {
+            let rows = Object.entries(d.districts).map(([key, record]) => ({ key, record }));
+            if (statesInQuery.length > 0) {
+                const stateCompact = new Set(statesInQuery.map((s) => compact(s)));
+                rows = rows.filter(({ record }) => stateCompact.has(compact(record.state)));
+            }
+            rows.sort((a, b) => Number(b.record[field] || -Infinity) - Number(a.record[field] || -Infinity));
+            return {
+                type: "ranked",
+                scope: "districts",
+                focus,
+                inState: statesInQuery[0] || null,
+                items: rows.slice(0, limit),
+            };
+        }
+
+        const rows = Object.entries(d.states)
+            .map(([key, record]) => ({ key, record }))
+            .sort((a, b) => Number(b.record[field] || -Infinity) - Number(a.record[field] || -Infinity));
+        return {
+            type: "ranked",
+            scope: "states",
+            focus,
+            inState: null,
+            items: rows.slice(0, limit),
+        };
+    }
 
     if (districts.length > 1 && sameDistrictNameAmbiguous(districts)) {
         return {
@@ -332,7 +405,7 @@ function formatCompare(items, focus, isState) {
 }
 
 /**
- * @param {DistrictHit | StateHit | AmbiguousHit | CompareHit | CompareStateHit} result
+ * @param {DistrictHit | StateHit | AmbiguousHit | CompareHit | CompareStateHit | RankedHit} result
  * @returns {string}
  */
 function formatGwraResult(result) {
@@ -352,6 +425,22 @@ function formatGwraResult(result) {
 
     if (result.type === "compare_state") {
         return formatCompare(result.items, result.focus, true);
+    }
+
+    if (result.type === "ranked") {
+        const label =
+            result.scope === "districts"
+                ? result.inState
+                    ? `Top districts in ${result.inState} (GWRA)`
+                    : "Top districts (GWRA)"
+                : "Top states (GWRA)";
+        const lines = result.items.map((it, i) => {
+            if (result.scope === "districts") {
+                return `${i + 1}) ${it.record.name}, ${it.record.state}: ${lineMetric(it.record, result.focus)}`;
+            }
+            return `${i + 1}) ${it.key}: ${lineMetric(it.record, result.focus)}`;
+        });
+        return `${label}\n${lines.join("\n")}`;
     }
 
     const r = result.record;
@@ -386,7 +475,7 @@ function formatGwraResult(result) {
 
 /**
  * Compact JSON for Gemini (numbers only from your file).
- * @param {DistrictHit | StateHit | AmbiguousHit | CompareHit | CompareStateHit} hit
+ * @param {DistrictHit | StateHit | AmbiguousHit | CompareHit | CompareStateHit | RankedHit} hit
  */
 function hitToDataPayload(hit) {
     if (hit.type === "district") {
@@ -410,6 +499,17 @@ function hitToDataPayload(hit) {
             scope: "ambiguous_same_name",
             options: hit.items.map((it) => ({
                 name: `${it.record.name}, ${it.record.state}`,
+                metrics: it.record,
+            })),
+        };
+    }
+    if (hit.type === "ranked") {
+        return {
+            scope: hit.scope === "states" ? "ranking_states" : "ranking_districts",
+            focus: hit.focus,
+            inState: hit.inState,
+            places: hit.items.map((it) => ({
+                name: hit.scope === "states" ? it.key : `${it.record.name}, ${it.record.state}`,
                 metrics: it.record,
             })),
         };
