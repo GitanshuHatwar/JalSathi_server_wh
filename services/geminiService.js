@@ -2,6 +2,24 @@ const { GoogleGenerativeAI } = require("@google/generative-ai");
 
 const DEFAULT_MODEL = "gemini-2.5-flash";
 
+/** Shared scope for all Gemini replies (no Markdown). */
+const GROUNDWATER_ASSISTANT_SCOPE = [
+    "You are a Groundwater Information Assistant on WhatsApp.",
+    "Only help with topics that are clearly about: groundwater recharge, groundwater level or stage of development,",
+    "groundwater extraction (withdrawal), aquifer or well status, district/state groundwater assessment (e.g. GWRA),",
+    "and short explanations of those numbers when the user already has facts.",
+    "",
+    "Do NOT answer questions that are vague (no clear groundwater angle) or unrelated to groundwater information",
+    "(for example: general trivia, unrelated science, coding, politics, personal advice, entertainment, or homework on other subjects).",
+    "For those, reply in one or two short sentences that you only answer groundwater-related questions, and suggest they ask about recharge, extraction, levels, or groundwater status for a place.",
+    "",
+    "Be concise. Plain text only, no Markdown.",
+].join(" ");
+
+const GROUNDWATER_CONTEXT_EXTRA =
+    "Use ONLY the numeric facts in the DATA JSON. If DATA is missing a field, say so. " +
+    "At most 6 lines. Do not add statistics that are not in DATA. Stay on the groundwater topic of the question.";
+
 let genAI = null;
 
 function getClient() {
@@ -27,9 +45,7 @@ async function answerUserQuery(userMessage) {
 
     const model = getClient().getGenerativeModel({
         model: process.env.GEMINI_MODEL || DEFAULT_MODEL,
-        systemInstruction:
-            "You are a helpful assistant for a WhatsApp chatbot. Answer clearly and concisely. " +
-            "Use plain text only (no Markdown). If you are unsure, say so briefly.",
+        systemInstruction: GROUNDWATER_ASSISTANT_SCOPE,
     });
 
     const result = await model.generateContent(text);
@@ -46,10 +62,7 @@ async function answerWithGroundwaterContext(userMessage, dataJson) {
     const text = (userMessage || "").trim();
     const model = getClient().getGenerativeModel({
         model: process.env.GEMINI_MODEL || DEFAULT_MODEL,
-        systemInstruction:
-            "You answer for a WhatsApp chatbot. Use ONLY the numeric facts in the DATA JSON. " +
-            "If DATA is missing a field, say so. Short reply: at most 6 lines, plain text, no Markdown, no bullet markdown. " +
-            "Do not add statistics that are not in DATA.",
+        systemInstruction: `${GROUNDWATER_ASSISTANT_SCOPE} ${GROUNDWATER_CONTEXT_EXTRA}`,
     });
 
     const result = await model.generateContent(

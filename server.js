@@ -2,6 +2,7 @@ const path = require("path");
 require("dotenv").config({ path: path.join(__dirname, ".env") });
 
 require("./services/gwraLookup").preloadGwra();
+require("./services/twilioService").logTwilioMode();
 
 const express = require("express");
 const bodyParser = require("body-parser");
