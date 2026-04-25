@@ -245,6 +245,7 @@ function lookupGwra(userMessage) {
             type: "district",
             record,
             label: `${record.name}, ${record.state}`,
+            focus,
         };
     }
 
@@ -273,7 +274,7 @@ function lookupGwra(userMessage) {
             continue;
         }
         if (cq.includes(cs)) {
-            return { type: "state", record: rec, label: sk };
+            return { type: "state", record: rec, label: sk, focus };
         }
     }
 
@@ -289,15 +290,17 @@ function fmtNum(n) {
 
 function lineMetric(r, focus) {
     if (focus === "extraction") {
-        return `Extraction: ${fmtNum(r.extraction)}`;
+        return `Total groundwater extraction: ${fmtNum(r.extraction)} Ham`;
     }
     if (focus === "recharge") {
-        return `Recharge: ${fmtNum(r.recharge)}`;
+        return `Total groundwater recharge: ${fmtNum(r.recharge)} Ham`;
     }
     if (focus === "stage") {
         return `Stage: ${fmtNum(r.stage)}%`;
     }
-    return `R ${fmtNum(r.recharge)} | Ext ${fmtNum(r.extraction)} | Stage ${fmtNum(r.stage)}%`;
+    return `Total groundwater recharge: ${fmtNum(r.recharge)} Ham | Total groundwater extraction: ${fmtNum(
+        r.extraction
+    )} Ham | Stage of groundwater development: ${fmtNum(r.stage)}%`;
 }
 
 function formatCompare(items, focus, isState) {
@@ -347,6 +350,8 @@ function formatGwraResult(result) {
 
     const r = result.record;
     const head = result.type === "district" ? result.label : `${result.label} (all districts combined)`;
+    const focus = result.focus || "summary";
+    const placeName = result.type === "district" ? result.record.name : result.label;
     const st = String(r.status || "").toLowerCase();
     const wc = String(r.worstCategory || "").toLowerCase();
     const statusLine =
@@ -354,7 +359,14 @@ function formatGwraResult(result) {
             ? `Status: ${r.status || r.worstCategory || "—"}`
             : `Status: ${r.status || "—"} (${r.worstCategory || "—"})`;
 
-    return `${head}\n${lineMetric(r, "summary")}\n${statusLine}\nUnits in map: ${fmtNum(r.unitCount)}`;
+    if (focus === "recharge") {
+        return `${head}\nThe total groundwater recharge of ${placeName} is ${fmtNum(r.recharge)} Ham.\n${statusLine}\nUnits in map: ${fmtNum(r.unitCount)}`;
+    }
+    if (focus === "extraction") {
+        return `${head}\nThe total groundwater extraction of ${placeName} is ${fmtNum(r.extraction)} Ham.\n${statusLine}\nUnits in map: ${fmtNum(r.unitCount)}`;
+    }
+
+    return `${head}\n${lineMetric(r, focus)}\n${statusLine}\nUnits in map: ${fmtNum(r.unitCount)}`;
 }
 
 /**
