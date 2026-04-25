@@ -98,10 +98,13 @@ function wantsNarrative(text) {
 
 /**
  * @param {string} text
- * @returns {"extraction"|"recharge"|"stage"|"summary"}
+ * @returns {"extraction"|"extractable"|"recharge"|"stage"|"summary"}
  */
 function detectMetricFocus(text) {
     const t = text.toLowerCase();
+    if (/\bextractable\b|\bsafe\s*extract|\bavailable\s*(groundwater|water)\b/.test(t)) {
+        return "extractable";
+    }
     if (/\bextraction\b|\bextracted\b|\bwithdraw/.test(t)) {
         return "extraction";
     }
@@ -290,17 +293,20 @@ function fmtNum(n) {
 
 function lineMetric(r, focus) {
     if (focus === "extraction") {
-        return `Total groundwater extraction: ${fmtNum(r.extraction)} Ham`;
+        return `Actual groundwater extraction: ${fmtNum(r.extraction)} MCM`;
+    }
+    if (focus === "extractable") {
+        return `Extractable groundwater resource: ${fmtNum(r.extractable)} MCM`;
     }
     if (focus === "recharge") {
-        return `Total groundwater recharge: ${fmtNum(r.recharge)} Ham`;
+        return `Total annual groundwater recharge: ${fmtNum(r.recharge)} MCM`;
     }
     if (focus === "stage") {
-        return `Stage: ${fmtNum(r.stage)}%`;
+        return `Stage of groundwater development: ${fmtNum(r.stage)}%`;
     }
-    return `Total groundwater recharge: ${fmtNum(r.recharge)} Ham | Total groundwater extraction: ${fmtNum(
-        r.extraction
-    )} Ham | Stage of groundwater development: ${fmtNum(r.stage)}%`;
+    return `Recharge: ${fmtNum(r.recharge)} MCM | Extractable: ${fmtNum(
+        r.extractable
+    )} MCM | Extraction: ${fmtNum(r.extraction)} MCM | Stage: ${fmtNum(r.stage)}%`;
 }
 
 function formatCompare(items, focus, isState) {
@@ -318,7 +324,7 @@ function formatCompare(items, focus, isState) {
             const hi = a > b ? items[0] : items[1];
             const lo = a > b ? items[1] : items[0];
             const diff = fmtNum(Math.abs(a - b));
-            footer = `\nHigher extraction: ${hi.record.name} (by ${diff} vs ${lo.record.name}).`;
+            footer = `\nHigher extraction: ${hi.record.name} (by ${diff} MCM vs ${lo.record.name}).`;
         }
     }
 
@@ -333,7 +339,7 @@ function formatGwraResult(result) {
     if (result.type === "ambiguous") {
         const lines = result.items.map(
             ({ record }) =>
-                `• ${record.name} (${record.state}): Ext ${fmtNum(record.extraction)}, Stage ${fmtNum(
+                `• ${record.name} (${record.state}): Extraction ${fmtNum(record.extraction)} MCM, Stage ${fmtNum(
                     record.stage
                 )}%`
         );
@@ -360,10 +366,19 @@ function formatGwraResult(result) {
             : `Status: ${r.status || "—"} (${r.worstCategory || "—"})`;
 
     if (focus === "recharge") {
-        return `${head}\nThe total groundwater recharge of ${placeName} is ${fmtNum(r.recharge)} Ham.\n${statusLine}\nUnits in map: ${fmtNum(r.unitCount)}`;
+        return `${head}\nThe total annual groundwater recharge of ${placeName} is ${fmtNum(
+            r.recharge
+        )} MCM.\n${statusLine}\nUnits in map: ${fmtNum(r.unitCount)}`;
+    }
+    if (focus === "extractable") {
+        return `${head}\nThe extractable groundwater resource of ${placeName} is ${fmtNum(
+            r.extractable
+        )} MCM.\n${statusLine}\nUnits in map: ${fmtNum(r.unitCount)}`;
     }
     if (focus === "extraction") {
-        return `${head}\nThe total groundwater extraction of ${placeName} is ${fmtNum(r.extraction)} Ham.\n${statusLine}\nUnits in map: ${fmtNum(r.unitCount)}`;
+        return `${head}\nThe actual groundwater extraction of ${placeName} is ${fmtNum(
+            r.extraction
+        )} MCM.\n${statusLine}\nUnits in map: ${fmtNum(r.unitCount)}`;
     }
 
     return `${head}\n${lineMetric(r, focus)}\n${statusLine}\nUnits in map: ${fmtNum(r.unitCount)}`;
